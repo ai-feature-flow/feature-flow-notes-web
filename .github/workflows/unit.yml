@@ -1,0 +1,39 @@
+name: unit
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Commit to test
+        required: true
+        type: string
+      idempotency_key:
+        description: Engine idempotency key
+        required: false
+        type: string
+  push:
+    branches: [main, "ff/**", "try/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-results
+          path: artifacts/

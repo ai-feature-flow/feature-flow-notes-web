@@ -1,0 +1,17 @@
+# The repository manifest, read by Feature Flow at each step.
+api_version: feature-flow/v1
+kind: repository
+
+setup:
+  commands: ["npm ci --no-audit --no-fund"]
+
+test_tiers:
+  - name: unit
+    tags: [unit]
+    command: npm run typecheck && npm test
+    result: { format: junit, path: artifacts/unit.xml }
+    targets: [sandbox, ci]
+    ci: { job: unit.yml }
+
+static_analysis:
+  analyser: none

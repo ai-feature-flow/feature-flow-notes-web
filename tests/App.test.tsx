@@ -151,3 +151,88 @@ test("when the API cannot be reached, unticking says so and the note stays done"
   expect((await screen.findByRole("alert")).textContent).toContain("could not be saved");
   expect(box.checked).toBe(true);
 });
+
+/** Holds back the next answer to such a request, as the API made it when asked. */
+function hold(method: string, url: string) {
+  const answer = globalThis.fetch;
+  const asked = vi.fn();
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  vi.stubGlobal("fetch", async (requested: string, init?: RequestInit) => {
+    const response = await answer(requested, init);
+    if (asked.mock.calls.length === 0 && requested === url && (init?.method ?? "GET") === method) {
+      asked();
+      await released;
+    }
+    return response;
+  });
+  return { asked, release };
+}
+
+test("the reload after a failed tick does not undo a newer tick", async () => {
+  notes = [note(2, "second"), note(1, "first")];
+  render(<App />);
+  const first = await checkbox("first");
+  const second = await checkbox("second");
+  const reload = hold("GET", "/api/notes");
+  writable = false;
+  await userEvent.click(first);
+  await waitFor(() => expect(reload.asked).toHaveBeenCalled());
+  writable = true;
+  await userEvent.click(second);
+  await waitFor(() => expect(second.checked).toBe(true));
+  reload.release();
+  expect((await screen.findByRole("alert")).textContent).toContain("could not be saved");
+  expect(second.checked).toBe(true);
+  expect(first.checked).toBe(false);
+});
+
+test("the reload after a failed tick does not drop a newer note", async () => {
+  notes = [note(1, "first")];
+  render(<App />);
+  const first = await checkbox("first");
+  const reload = hold("GET", "/api/notes");
+  writable = false;
+  await userEvent.click(first);
+  await waitFor(() => expect(reload.asked).toHaveBeenCalled());
+  await userEvent.type(screen.getByRole("textbox", { name: "New note" }), "second");
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  await screen.findByRole("checkbox", { name: "second" });
+  reload.release();
+  await screen.findByRole("alert");
+  expect(await listed()).toEqual(["second", "first"]);
+});
+
+test("a failed tick is still reported after an earlier tick succeeds", async () => {
+  notes = [note(2, "second"), note(1, "first")];
+  render(<App />);
+  const first = await checkbox("first");
+  const second = await checkbox("second");
+  const save = hold("PUT", "/api/notes/2/done");
+  await userEvent.click(second);
+  writable = false;
+  await userEvent.click(first);
+  await screen.findByRole("alert");
+  save.release();
+  await waitFor(() => expect(second.checked).toBe(true));
+  expect(screen.queryByRole("alert")?.textContent ?? "").toContain("could not be saved");
+});
+
+test("a failed tick is still reported after a reload already under way", async () => {
+  notes = [note(1, "first")];
+  render(<App />);
+  const first = await checkbox("first");
+  const reload = hold("GET", "/api/notes");
+  const box = screen.getByRole("textbox", { name: "New note" });
+  const add = screen.getByRole<HTMLButtonElement>("button", { name: "Add" });
+  await userEvent.type(box, "second");
+  await userEvent.click(add);
+  await waitFor(() => expect(reload.asked).toHaveBeenCalled());
+  writable = false;
+  await userEvent.click(first);
+  await screen.findByRole("alert");
+  await userEvent.type(box, "third");
+  reload.release();
+  await waitFor(() => expect(add.disabled).toBe(false));
+  expect(screen.queryByRole("alert")?.textContent ?? "").toContain("could not be saved");
+});

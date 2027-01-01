@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { addNote, listNotes, setDone, type Note } from "./api.ts";
 
 export function App() {
@@ -6,11 +6,16 @@ export function App() {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
+  const saves = useRef(0);
 
+  // Only a new action by the user clears the message, so that one request's success cannot hide another's failure.
   async function load() {
+    const savesBefore = saves.current;
     try {
-      setNotes(await listNotes());
-      setError(undefined);
+      const listed = await listNotes();
+      // A save that finished meanwhile may be missing from this list, so ask again.
+      if (saves.current !== savesBefore) return await load();
+      setNotes(listed);
     } catch {
       setError("The notes could not be loaded. Is the API running?");
     }
@@ -23,8 +28,10 @@ export function App() {
   async function add(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
+    setError(undefined);
     try {
       await addNote(text);
+      saves.current += 1;
       setText("");
       await load();
     } catch {
@@ -35,10 +42,11 @@ export function App() {
   }
 
   async function mark(id: number, done: boolean) {
+    setError(undefined);
     try {
       const changed = await setDone(id, done);
+      saves.current += 1;
       setNotes((current) => current?.map((note) => (note.id === id ? changed : note)));
-      setError(undefined);
     } catch {
       // The API may have made the change before failing, so ask it for the real state.
       await load();
@@ -64,7 +72,13 @@ export function App() {
       {error && (
         <p role="alert">
           {error}{" "}
-          <button type="button" onClick={() => void load()}>
+          <button
+            type="button"
+            onClick={() => {
+              setError(undefined);
+              void load();
+            }}
+          >
             Reload
           </button>
         </p>

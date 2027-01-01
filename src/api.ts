@@ -19,3 +19,10 @@ export const addNote = (text: string) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text }),
   });
+
+export const setDone = (id: number, done: boolean) =>
+  request<Note>(`/notes/${id}/done`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ done }),
+  });

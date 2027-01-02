@@ -64,10 +64,25 @@ ul {
 }
 
 li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
   padding: 0.75rem 1rem;
   background: #fff;
   border: 1px solid #dde1e7;
   border-radius: 0.5rem;
+}
+
+li input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.2rem 0 0;
+  cursor: pointer;
+}
+
+li div {
+  flex: 1;
+  min-width: 0;
 }
 
 li p {
@@ -76,6 +91,11 @@ li p {
   overflow-wrap: anywhere;
 }
 
+.done p {
+  text-decoration: line-through;
+}
+
+.done p,
 time,
 .empty {
   color: #5b6675;
